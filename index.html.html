@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Password Strength Analyzer</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-primary: #ffffff;
+      --bg-secondary: #f5f5f3;
+      --bg-tertiary: #eeede8;
+      --text-primary: #1a1a18;
+      --text-secondary: #5f5e5a;
+      --text-tertiary: #888780;
+      --border: rgba(0,0,0,0.15);
+      --border-md: rgba(0,0,0,0.25);
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --font-sans: system-ui, -apple-system, sans-serif;
+      --font-mono: 'Courier New', monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-primary: #1e1e1c;
+        --bg-secondary: #2a2a28;
+        --bg-tertiary: #333330;
+        --text-primary: #f0ede6;
+        --text-secondary: #a09e97;
+        --text-tertiary: #6b6a65;
+        --border: rgba(255,255,255,0.12);
+        --border-md: rgba(255,255,255,0.22);
+      }
+    }
+
+    body {
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      background: var(--bg-tertiary);
+      min-height: 100vh;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 2rem 1rem;
+    }
+
+    .card {
+      background: var(--bg-primary);
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 2rem;
+      width: 100%;
+      max-width: 620px;
+    }
+
+    h1 {
+      font-size: 20px;
+      font-weight: 500;
+      margin-bottom: 1.5rem;
+      color: var(--text-primary);
+    }
+
+    .field-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 1rem;
+      position: relative;
+    }
+
+    input[type="password"], input[type="text"] {
+      flex: 1;
+      height: 36px;
+      padding: 0 44px 0 12px;
+      border: 0.5px solid var(--border-md);
+      border-radius: var(--radius-md);
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 15px;
+      letter-spacing: 0.04em;
+      outline: none;
+      transition: border-color .15s;
+    }
+    input:focus { border-color: #378ADD; box-shadow: 0 0 0 2px rgba(55,138,221,0.15); }
+
+    .eye {
+      position: absolute;
+      right: 100px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--text-secondary);
+      font-size: 16px;
+      padding: 4px;
+      line-height: 1;
+    }
+
+    .gen-btn {
+      white-space: nowrap;
+      font-size: 13px;
+      padding: 0 14px;
+      height: 36px;
+      border-radius: var(--radius-md);
+      border: 0.5px solid var(--border-md);
+      background: var(--bg-secondary);
+      cursor: pointer;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      transition: background .15s;
+    }
+    .gen-btn:hover { background: var(--bg-tertiary); }
+
+    .bar-wrap {
+      height: 6px;
+      background: var(--bg-tertiary);
+      border-radius: 4px;
+      overflow: hidden;
+      margin-bottom: 1rem;
+    }
+    .bar {
+      height: 100%;
+      border-radius: 4px;
+      transition: width .4s, background .4s;
+      width: 0;
+    }
+
+    .score-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1.25rem;
+    }
+    .score-label { font-size: 14px; font-weight: 500; }
+    .score-badge {
+      font-size: 12px;
+      font-weight: 500;
+      padding: 3px 10px;
+      border-radius: 100px;
+      display: none;
+    }
+
+    .checks {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 1.25rem;
+    }
+    .check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      background: var(--bg-secondary);
+      border-radius: var(--radius-md);
+      padding: 8px 10px;
+    }
+    .check .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--border-md);
+      flex-shrink: 0;
+      transition: background .2s;
+    }
+    .check.ok .dot { background: #3B6D11; }
+    .check.ok { color: var(--text-primary); }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-tertiary);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+    }
+
+    .suggestions {
+      background: var(--bg-secondary);
+      border-radius: var(--radius-lg);
+      padding: 12px 14px;
+      margin-bottom: 1.25rem;
+      min-height: 48px;
+    }
+    .suggestion {
+      font-size: 13px;
+      color: var(--text-secondary);
+      padding: 3px 0;
+      display: flex;
+      gap: 6px;
+    }
+    .suggestion::before { content: '→'; color: var(--text-tertiary); }
+
+    .alts { display: flex; flex-direction: column; gap: 6px; margin-bottom: 1.5rem; }
+    .alt-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-secondary);
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 8px 12px;
+      gap: 8px;
+    }
+    .alt-pwd {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--text-primary);
+      word-break: break-all;
+    }
+    .copy-btn {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: var(--radius-md);
+      border: 0.5px solid var(--border-md);
+      background: transparent;
+      cursor: pointer;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-family: var(--font-sans);
+    }
+    .copy-btn:hover { background: var(--bg-primary); }
+
+    .reuse-warn {
+      font-size: 13px;
+      color: #993C1D;
+      background: #FAECE7;
+      border: 0.5px solid #F0997B;
+      border-radius: var(--radius-md);
+      padding: 8px 12px;
+      margin-bottom: 1rem;
+      display: none;
+    }
+
+    .history-wrap { border-top: 0.5px solid var(--border); padding-top: 1.25rem; }
+    .hist-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .hist-list { display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow-y: auto; }
+    .hist-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      padding: 6px 10px;
+      background: var(--bg-secondary);
+      border-radius: var(--radius-md);
+    }
+    .hist-pwd {
+      font-family: var(--font-mono);
+      color: var(--text-secondary);
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .hist-badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 100px;
+      flex-shrink: 0;
+      margin-left: 8px;
+    }
+    .hist-del {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--text-tertiary);
+      font-size: 14px;
+      padding: 0 4px;
+      margin-left: 4px;
+    }
+    .hist-del:hover { color: var(--text-secondary); }
+    .clear-btn {
+      font-size: 12px;
+      color: var(--text-tertiary);
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+    }
+    .clear-btn:hover { color: var(--text-secondary); }
+    .empty-hist { font-size: 13px; color: var(--text-tertiary); text-align: center; padding: 12px; }
+    .hint { font-size: 11px; color: var(--text-tertiary); margin-top: 8px; }
+  </style>
+</head>
+<body>
+<div class="card">
+  <h1>Password strength analyzer</h1>
+
+  <div class="field-row">
+    <input id="pwd" type="password" placeholder="Enter a password to analyze…" autocomplete="off" />
+    <button class="eye" id="eyeBtn" title="Show/hide">&#128065;</button>
+    <button class="gen-btn" id="genBtn">Generate &#8599;</button>
+  </div>
+
+  <div id="reuseWarn" class="reuse-warn">&#9888; This password matches one in your history.</div>
+
+  <div class="bar-wrap"><div class="bar" id="bar"></div></div>
+
+  <div class="score-row">
+    <span class="score-label" id="scoreLabel">Enter a password</span>
+    <span class="score-badge" id="scoreBadge"></span>
+  </div>
+
+  <div class="checks">
+    <div class="check" id="c-len"><span class="dot"></span>8+ characters</div>
+    <div class="check" id="c-upper"><span class="dot"></span>Uppercase letter</div>
+    <div class="check" id="c-lower"><span class="dot"></span>Lowercase letter</div>
+    <div class="check" id="c-digit"><span class="dot"></span>Number</div>
+    <div class="check" id="c-sym"><span class="dot"></span>Special character</div>
+    <div class="check" id="c-long"><span class="dot"></span>12+ characters</div>
+    <div class="check" id="c-norepeat"><span class="dot"></span>No repeated sequences</div>
+    <div class="check" id="c-nocommon"><span class="dot"></span>Not a common pattern</div>
+  </div>
+
+  <p class="section-title">Suggestions</p>
+  <div class="suggestions" id="suggestions">
+    <div class="suggestion">Start typing to get feedback.</div>
+  </div>
+
+  <p class="section-title">Stronger alternatives</p>
+  <div class="alts" id="alts">
+    <div style="font-size:13px;color:var(--text-tertiary);text-align:center;padding:8px">Analyze a password to see alternatives.</div>
+  </div>
+
+  <div class="history-wrap">
+    <div class="hist-header">
+      <p class="section-title" style="margin:0">Password history</p>
+      <button class="clear-btn" id="clearBtn">Clear all</button>
+    </div>
+    <div class="hist-list" id="histList"><div class="empty-hist">No saved passwords yet.</div></div>
+    <p class="hint">Press Enter to save the current password. Stored in this session only.</p>
+  </div>
+</div>
+
+<script>
+const COMMON = ['password','123456','qwerty','abc123','letmein','welcome','monkey','dragon','master','sunshine','princess','iloveyou','admin','login','pass','test'];
+let history = [];
+let showPwd = false;
+
+const pwdEl = document.getElementById('pwd');
+const barEl = document.getElementById('bar');
+const scoreLabelEl = document.getElementById('scoreLabel');
+const scoreBadgeEl = document.getElementById('scoreBadge');
+const suggestionsEl = document.getElementById('suggestions');
+const altsEl = document.getElementById('alts');
+const histListEl = document.getElementById('histList');
+const reuseWarnEl = document.getElementById('reuseWarn');
+
+function scoreColors(score) {
+  return [
+    {bg:'#F09595',text:'#A32D2D',bar:'#E24B4A',label:'Very weak'},
+    {bg:'#FAC775',text:'#854F0B',bar:'#EF9F27',label:'Weak'},
+    {bg:'#FAC775',text:'#854F0B',bar:'#BA7517',label:'Fair'},
+    {bg:'#C0DD97',text:'#3B6D11',bar:'#639922',label:'Strong'},
+    {bg:'#9FE1CB',text:'#0F6E56',bar:'#1D9E75',label:'Very strong'},
+  ][Math.max(0, Math.min(4, score))];
+}
+
+function evaluate(pwd) {
+  if (!pwd) return null;
+  const lower = pwd.toLowerCase();
+  const hasUpper = /[A-Z]/.test(pwd);
+  const hasLower = /[a-z]/.test(pwd);
+  const hasDigit = /[0-9]/.test(pwd);
+  const hasSym   = /[^A-Za-z0-9]/.test(pwd);
+  const len8     = pwd.length >= 8;
+  const len12    = pwd.length >= 12;
+  const noRepeat = !(/(.)\1{2,}/.test(pwd));
+  const noCommon = !COMMON.some(c => lower.includes(c));
+
+  let score = 0;
+  if (len8) score++;
+  if (len12) score++;
+  if (hasUpper && hasLower) score++;
+  if (hasDigit) score++;
+  if (hasSym) score++;
+  score = Math.min(4, score);
+
+  const checks = { len: len8, upper: hasUpper, lower: hasLower, digit: hasDigit, sym: hasSym, long: len12, norepeat: noRepeat, nocommon: noCommon };
+
+  const suggestions = [];
+  if (!len8)     suggestions.push('Use at least 8 characters.');
+  if (!len12)    suggestions.push('Extend to 12+ characters for stronger security.');
+  if (!hasUpper) suggestions.push('Add at least one uppercase letter.');
+  if (!hasLower) suggestions.push('Include lowercase letters.');
+  if (!hasDigit) suggestions.push('Mix in one or more numbers.');
+  if (!hasSym)   suggestions.push('Add special characters like @, #, $ or !.');
+  if (!noRepeat) suggestions.push('Avoid repeated characters (e.g., "aaa").');
+  if (!noCommon) suggestions.push('Avoid common words or sequences.');
+  if (suggestions.length === 0) suggestions.push('Great password! Consider saving it in a password manager.');
+
+  return { score, checks, suggestions };
+}
+
+function generateStrongPassword() {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghjkmnpqrstuvwxyz';
+  const digits = '23456789';
+  const syms = '@#$!%&*';
+  const all = upper + lower + digits + syms;
+  const pick = s => s[Math.floor(Math.random() * s.length)];
+  const len = 14 + Math.floor(Math.random() * 4);
+  let arr = [pick(upper), pick(upper), pick(lower), pick(lower), pick(digits), pick(digits), pick(syms)];
+  while (arr.length < len) arr.push(pick(all));
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr.join('');
+}
+
+function renderAlts() {
+  const alts = [generateStrongPassword(), generateStrongPassword(), generateStrongPassword()];
+  altsEl.innerHTML = alts.map(a => `
+    <div class="alt-item">
+      <span class="alt-pwd">${a}</span>
+      <button class="copy-btn" onclick="copyText('${a}', this)">Copy</button>
+    </div>
+  `).join('');
+}
+
+function copyText(text, btn) {
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = 'Copied!';
+    setTimeout(() => btn.textContent = 'Copy', 1500);
+  });
+}
+
+function maskPwd(pwd) {
+  if (pwd.length <= 4) return '•'.repeat(pwd.length);
+  return pwd.slice(0, 2) + '•'.repeat(pwd.length - 4) + pwd.slice(-2);
+}
+
+function renderHistory() {
+  if (history.length === 0) {
+    histListEl.innerHTML = '<div class="empty-hist">No saved passwords yet.</div>';
+    return;
+  }
+  histListEl.innerHTML = history.map((h, i) => {
+    const col = scoreColors(h.score);
+    return `<div class="hist-item">
+      <span class="hist-pwd">${maskPwd(h.pwd)}</span>
+      <span class="hist-badge" style="background:${col.bg};color:${col.text}">${col.label}</span>
+      <button class="hist-del" onclick="removeHistory(${i})" title="Remove">&#x2715;</button>
+    </div>`;
+  }).join('');
+}
+
+function removeHistory(i) { history.splice(i, 1); renderHistory(); }
+
+function checkReuse(pwd) { return history.some(h => h.pwd === pwd); }
+
+function reset() {
+  barEl.style.width = '0';
+  scoreLabelEl.textContent = 'Enter a password';
+  scoreBadgeEl.style.display = 'none';
+  suggestionsEl.innerHTML = '<div class="suggestion">Start typing to get feedback.</div>';
+  altsEl.innerHTML = '<div style="font-size:13px;color:var(--text-tertiary);text-align:center;padding:8px">Analyze a password to see alternatives.</div>';
+  ['len','upper','lower','digit','sym','long','norepeat','nocommon'].forEach(k => document.getElementById('c-'+k).classList.remove('ok'));
+  reuseWarnEl.style.display = 'none';
+}
+
+pwdEl.addEventListener('input', () => {
+  const val = pwdEl.value;
+  if (!val) { reset(); return; }
+
+  const r = evaluate(val);
+  const col = scoreColors(r.score);
+  const pct = [10, 30, 55, 78, 100][r.score];
+
+  barEl.style.width = pct + '%';
+  barEl.style.background = col.bar;
+  scoreLabelEl.textContent = 'Strength: ' + col.label;
+  scoreBadgeEl.style.display = 'inline';
+  scoreBadgeEl.style.background = col.bg;
+  scoreBadgeEl.style.color = col.text;
+  scoreBadgeEl.textContent = col.label;
+
+  Object.entries(r.checks).forEach(([k, v]) => {
+    const el = document.getElementById('c-' + k);
+    if (el) el.classList.toggle('ok', v);
+  });
+
+  suggestionsEl.innerHTML = r.suggestions.map(s => `<div class="suggestion">${s}</div>`).join('');
+  renderAlts();
+  reuseWarnEl.style.display = checkReuse(val) ? 'block' : 'none';
+});
+
+pwdEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    const val = pwdEl.value.trim();
+    if (!val) return;
+    const r = evaluate(val);
+    if (!checkReuse(val)) {
+      history.unshift({ pwd: val, score: r.score });
+      if (history.length > 10) history.pop();
+      renderHistory();
+    }
+  }
+});
+
+document.getElementById('eyeBtn').addEventListener('click', () => {
+  showPwd = !showPwd;
+  pwdEl.type = showPwd ? 'text' : 'password';
+});
+
+document.getElementById('genBtn').addEventListener('click', () => {
+  const pwd = generateStrongPassword();
+  pwdEl.value = pwd;
+  pwdEl.type = 'text';
+  showPwd = true;
+  pwdEl.dispatchEvent(new Event('input'));
+  pwdEl.focus();
+});
+
+document.getElementById('clearBtn').addEventListener('click', () => { history = []; renderHistory(); });
+</script>
+</body>
+</html>
