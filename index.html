@@ -476,7 +476,7 @@ function generateStrongPassword() {
   const syms = '@#$!%&*';
   const all = upper + lower + digits + syms;
   const pick = s => s[randomBelow(s.length)];
-  let pwd;
+  let pwd, result;
   do {
     const len = 14 + randomBelow(4);
     const arr = [pick(upper), pick(upper), pick(lower), pick(lower), pick(digits), pick(digits), pick(syms)];
@@ -486,7 +486,9 @@ function generateStrongPassword() {
       [arr[i], arr[j]] = [arr[j], arr[i]];
     }
     pwd = arr.join('');
-  } while (evaluate(pwd).score < 4);
+    result = evaluate(pwd);
+    // Draw again if chance produced something this page would warn about, such as "nnN".
+  } while (result.score < 4 || Object.values(result.checks).includes(false));
   return pwd;
 }
 
