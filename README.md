@@ -28,7 +28,9 @@ A modern, interactive web-based **Password Strength Analyzer** that evaluates pa
 
 ## 🖥️ Demo
 
-Simply open the `index.html` file in your browser to use the application.
+**[Try it in your browser](https://prathmeshransing-beep.github.io/password-strength-analyzer/)**
+
+You can also download `index.html` and open it. It works without an internet connection.
 
 ---
 
