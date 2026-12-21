@@ -15,10 +15,10 @@ A modern, interactive web-based **Password Strength Analyzer** that evaluates pa
   * Uppercase & lowercase letters
   * Numbers
   * Special characters
-  * No repeated sequences
-  * Not a common password pattern
+  * No repeated characters or groups
+  * No common words, years or sequences such as `123` or `qwerty`
 * 💡 Smart suggestions to improve weak passwords
-* 🔐 Strong password generator
+* 🔐 Strong password generator that uses the browser's cryptographic random numbers
 * 📋 Copy-to-clipboard functionality
 * ⚠️ Password reuse warning
 * 🕘 Session-based password history (max 10 entries)
@@ -38,6 +38,7 @@ Simply open the `index.html` file in your browser to use the application.
 Password-Strength-Analyzer/
 │
 ├── index.html     # Main application file (HTML, CSS, JS)
+├── LICENSE        # MIT License
 └── README.md      # Project documentation
 ```
 
@@ -45,22 +46,26 @@ Password-Strength-Analyzer/
 
 ## ⚙️ How It Works
 
-The application evaluates password strength based on:
+The application estimates how many guesses a password would take:
 
-* Length of the password
-* Character diversity (uppercase, lowercase, numbers, symbols)
-* Detection of repeated characters
-* Detection of common passwords
+1. It finds the parts an attacker tries first: common words, substitutions such as
+   `p@ssw0rd`, years, sequences such as `123` or `qwerty`, and repeated characters or
+   groups. Each of these counts as a single character, or as one copy of a repeated group.
+2. It multiplies the number of characters left by the bits of randomness in each one,
+   which depends on the mix of uppercase, lowercase, numbers and symbols.
 
-A score (0–4) is calculated and displayed as:
+| Score | Strength    | Estimated bits |
+| ----- | ----------- | -------------- |
+| 0     | Very Weak   | Below 28       |
+| 1     | Weak        | 28 or more     |
+| 2     | Fair        | 40 or more     |
+| 3     | Strong      | 60 or more     |
+| 4     | Very Strong | 75 or more     |
 
-| Score | Strength    |
-| ----- | ----------- |
-| 0     | Very Weak   |
-| 1     | Weak        |
-| 2     | Fair        |
-| 3     | Strong      |
-| 4     | Very Strong |
+Passwords shorter than 8 characters are never rated above Weak.
+
+`Password123!` has uppercase, lowercase, a number, a symbol and 12 characters, but it is
+rated Very Weak, because it is a common word followed by a common sequence.
 
 ---
 
@@ -90,14 +95,15 @@ A score (0–4) is calculated and displayed as:
 
 * Password history is stored **only in the current session** (not saved permanently)
 * No data is sent to any server — everything runs locally in the browser
+* The rating is an estimate. The list of common words is short, so a password made of
+  other dictionary words, names or personal details can be rated too high
 
 ---
 
 ## 💡 Future Improvements
 
-* Add backend storage (optional)
 * Integrate password breach API (e.g., Have I Been Pwned)
-* Add entropy-based scoring
+* Recognise more dictionary words and names
 * Export password reports
 
 ---
@@ -115,7 +121,7 @@ Contributions are welcome!
 
 ## 📜 License
 
-This project is open-source and available under the **MIT License**.
+This project is open-source and available under the [MIT License](LICENSE).
 
 ---
 

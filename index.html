@@ -336,7 +336,18 @@
 </div>
 
 <script>
-const COMMON = ['password','123456','qwerty','abc123','letmein','welcome','monkey','dragon','master','sunshine','princess','iloveyou','admin','login','pass','test'];
+const COMMON = [
+  'password', 'letmein', 'welcome', 'monkey', 'dragon', 'master', 'sunshine', 'princess',
+  'iloveyou', 'admin', 'login', 'pass', 'test', 'hello', 'secret', 'changeme', 'default',
+  'guest', 'football', 'baseball', 'cricket', 'superman', 'batman', 'shadow', 'freedom',
+  'starwars', 'india', 'summer', 'winter', 'spring', 'autumn', 'monday', 'friday',
+];
+const KEYBOARD_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+
+// Estimated bits of randomness needed for Weak, Fair, Strong and Very strong.
+const THRESHOLDS = [28, 40, 60, 75];
+const MAX_ANALYZED = 256;
+
 let history = [];
 let showPwd = false;
 
@@ -359,40 +370,103 @@ function scoreColors(score) {
   ][Math.max(0, Math.min(4, score))];
 }
 
+// Undo common substitutions such as p@ssw0rd. Each character maps to exactly one
+// character, so positions stay the same. "1" can stand for either "l" or "i".
+function unmask(text, one) {
+  const map = { '0': 'o', '1': one, '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's', '!': 'i' };
+  return text.replace(/[013457@$!]/g, c => map[c]);
+}
+
+// Find the parts of a password that an attacker would guess first.
+// Returns [start, end, kept] for each one: a guessable part is only worth `kept`
+// characters, however long it is.
+function findPatterns(pwd) {
+  const lower = pwd.toLowerCase();
+  const common = [];
+  const repeats = [];
+
+  for (const text of new Set([lower, unmask(lower, 'l'), unmask(lower, 'i')])) {
+    for (const word of COMMON) {
+      for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) {
+        common.push([at, at + word.length, 1]);
+      }
+    }
+  }
+  for (const m of lower.matchAll(/(?:19|20)\d\d/g)) common.push([m.index, m.index + 4, 1]);
+
+  // Runs such as 123, cba or qwer. `step` compares two neighbouring characters.
+  const alphabet = (a, b) => (/[a-z0-9]/.test(a) && /[a-z0-9]/.test(b) ? b.charCodeAt(0) - a.charCodeAt(0) : 0);
+  const keyboard = (a, b) => {
+    const row = KEYBOARD_ROWS.find(r => r.includes(a) && r.includes(b));
+    return row ? row.indexOf(b) - row.indexOf(a) : 0;
+  };
+  for (const [step, shortest] of [[alphabet, 3], [keyboard, 4]]) {
+    let start = 0;
+    for (let i = 1; i <= lower.length; i++) {
+      const d = i < lower.length ? step(lower[i - 1], lower[i]) : 0;
+      const continues = Math.abs(d) === 1 && (i - 1 === start || d === step(lower[i - 2], lower[i - 1]));
+      if (continues) continue;
+      if (i - start >= shortest) common.push([start, i, 1]);
+      // A character can end one run and begin the next, as in 1232.
+      start = Math.abs(d) === 1 ? i - 1 : i;
+    }
+  }
+
+  for (const m of lower.matchAll(/(.)\1{2,}/g)) repeats.push([m.index, m.index + m[0].length, 1]);
+  for (const m of lower.matchAll(/(.{2,}?)\1+/g)) {
+    if (m[0].length >= 6) repeats.push([m.index, m.index + m[0].length, m[1].length]);
+  }
+  return { common, repeats };
+}
+
 function evaluate(pwd) {
   if (!pwd) return null;
-  const lower = pwd.toLowerCase();
+  pwd = pwd.slice(0, MAX_ANALYZED);
   const hasUpper = /[A-Z]/.test(pwd);
   const hasLower = /[a-z]/.test(pwd);
   const hasDigit = /[0-9]/.test(pwd);
   const hasSym   = /[^A-Za-z0-9]/.test(pwd);
   const len8     = pwd.length >= 8;
   const len12    = pwd.length >= 12;
-  const noRepeat = !(/(.)\1{2,}/.test(pwd));
-  const noCommon = !COMMON.some(c => lower.includes(c));
+  const { common, repeats } = findPatterns(pwd);
+  const noRepeat = repeats.length === 0;
+  const noCommon = common.length === 0;
 
-  let score = 0;
-  if (len8) score++;
-  if (len12) score++;
-  if (hasUpper && hasLower) score++;
-  if (hasDigit) score++;
-  if (hasSym) score++;
-  score = Math.min(4, score);
+  // Count only the characters that an attacker could not predict.
+  const counted = Array(pwd.length).fill(true);
+  for (const [start, end, kept] of [...common, ...repeats]) counted.fill(false, start + kept, end);
+  const unpredictable = counted.filter(Boolean).length;
+  const alphabetSize = (hasLower ? 26 : 0) + (hasUpper ? 26 : 0) + (hasDigit ? 10 : 0) + (hasSym ? 33 : 0);
+  const bits = unpredictable * Math.log2(alphabetSize);
+
+  let score = THRESHOLDS.filter(limit => bits >= limit).length;
+  if (!len8) score = Math.min(score, 1);
 
   const checks = { len: len8, upper: hasUpper, lower: hasLower, digit: hasDigit, sym: hasSym, long: len12, norepeat: noRepeat, nocommon: noCommon };
 
   const suggestions = [];
+  if (!noCommon) suggestions.push('Avoid common words, years and sequences such as 123 or qwerty. They are guessed first.');
+  if (!noRepeat) suggestions.push('Avoid repeated characters or groups (e.g., "aaa" or "xyxyxy").');
   if (!len8)     suggestions.push('Use at least 8 characters.');
   if (!len12)    suggestions.push('Extend to 12+ characters for stronger security.');
   if (!hasUpper) suggestions.push('Add at least one uppercase letter.');
   if (!hasLower) suggestions.push('Include lowercase letters.');
   if (!hasDigit) suggestions.push('Mix in one or more numbers.');
   if (!hasSym)   suggestions.push('Add special characters like @, #, $ or !.');
-  if (!noRepeat) suggestions.push('Avoid repeated characters (e.g., "aaa").');
-  if (!noCommon) suggestions.push('Avoid common words or sequences.');
   if (suggestions.length === 0) suggestions.push('Great password! Consider saving it in a password manager.');
 
   return { score, checks, suggestions };
+}
+
+// A random whole number from 0 to limit - 1, from the browser's cryptographic
+// generator. Math.random() is predictable and must not be used for passwords.
+// Values above the last full multiple of `limit` are redrawn, because keeping
+// them would make some characters more likely than others.
+function randomBelow(limit) {
+  const ceiling = Math.floor(2 ** 32 / limit) * limit;
+  const box = new Uint32Array(1);
+  do { crypto.getRandomValues(box); } while (box[0] >= ceiling);
+  return box[0] % limit;
 }
 
 function generateStrongPassword() {
@@ -401,25 +475,39 @@ function generateStrongPassword() {
   const digits = '23456789';
   const syms = '@#$!%&*';
   const all = upper + lower + digits + syms;
-  const pick = s => s[Math.floor(Math.random() * s.length)];
-  const len = 14 + Math.floor(Math.random() * 4);
-  let arr = [pick(upper), pick(upper), pick(lower), pick(lower), pick(digits), pick(digits), pick(syms)];
-  while (arr.length < len) arr.push(pick(all));
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr.join('');
+  const pick = s => s[randomBelow(s.length)];
+  let pwd;
+  do {
+    const len = 14 + randomBelow(4);
+    const arr = [pick(upper), pick(upper), pick(lower), pick(lower), pick(digits), pick(digits), pick(syms)];
+    while (arr.length < len) arr.push(pick(all));
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = randomBelow(i + 1);
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    pwd = arr.join('');
+  } while (evaluate(pwd).score < 4);
+  return pwd;
+}
+
+// Create an element with plain text. Passwords can contain characters such as
+// < and &, so they must never be inserted as HTML.
+function element(tag, className, text) {
+  const el = document.createElement(tag);
+  el.className = className;
+  el.textContent = text;
+  return el;
 }
 
 function renderAlts() {
   const alts = [generateStrongPassword(), generateStrongPassword(), generateStrongPassword()];
-  altsEl.innerHTML = alts.map(a => `
-    <div class="alt-item">
-      <span class="alt-pwd">${a}</span>
-      <button class="copy-btn" onclick="copyText('${a}', this)">Copy</button>
-    </div>
-  `).join('');
+  altsEl.replaceChildren(...alts.map(a => {
+    const item = element('div', 'alt-item', '');
+    const copy = element('button', 'copy-btn', 'Copy');
+    copy.addEventListener('click', () => copyText(a, copy));
+    item.append(element('span', 'alt-pwd', a), copy);
+    return item;
+  }));
 }
 
 function copyText(text, btn) {
@@ -439,14 +527,18 @@ function renderHistory() {
     histListEl.innerHTML = '<div class="empty-hist">No saved passwords yet.</div>';
     return;
   }
-  histListEl.innerHTML = history.map((h, i) => {
+  histListEl.replaceChildren(...history.map((h, i) => {
     const col = scoreColors(h.score);
-    return `<div class="hist-item">
-      <span class="hist-pwd">${maskPwd(h.pwd)}</span>
-      <span class="hist-badge" style="background:${col.bg};color:${col.text}">${col.label}</span>
-      <button class="hist-del" onclick="removeHistory(${i})" title="Remove">&#x2715;</button>
-    </div>`;
-  }).join('');
+    const item = element('div', 'hist-item', '');
+    const badge = element('span', 'hist-badge', col.label);
+    badge.style.background = col.bg;
+    badge.style.color = col.text;
+    const remove = element('button', 'hist-del', '\u2715');
+    remove.title = 'Remove';
+    remove.addEventListener('click', () => removeHistory(i));
+    item.append(element('span', 'hist-pwd', maskPwd(h.pwd)), badge, remove);
+    return item;
+  }));
 }
 
 function removeHistory(i) { history.splice(i, 1); renderHistory(); }
